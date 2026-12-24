@@ -1,0 +1,15 @@
+.git
+.github
+.env
+.env.*
+.vscode
+.idea
+database/
+docs/
+tests/
+tools/
+storage/
+*.sql
+*.zip
+*.log
+*.md
