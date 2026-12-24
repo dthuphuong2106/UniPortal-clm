@@ -184,8 +184,8 @@ $offset  = ($page-1)*$perPage;
 $where  = "WHERE 1=1";
 $params = [];
 if ($search !== '') {
-    $where .= " AND (l.full_name LIKE :q OR l.email LIKE :q OR a.username LIKE :q)";
-    $params[':q'] = '%'.$search.'%';
+    $where .= " AND (l.full_name LIKE :q1 OR l.email LIKE :q2 OR a.username LIKE :q3)";
+    $params[':q1'] = $params[':q2'] = $params[':q3'] = '%'.$search.'%';
 }
 if ($deptF !== '') {
     $where .= " AND d.department_code=:dept";
@@ -220,9 +220,12 @@ $listSt = $pdo->prepare(
      ORDER BY l.lecturer_id ASC
      LIMIT :lim OFFSET :off"
 );
-$params[':lim'] = $perPage;
-$params[':off'] = $offset;
-$listSt->execute($params);
+foreach ($params as $key => $value) {
+    $listSt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+}
+$listSt->bindValue(':lim', $perPage, PDO::PARAM_INT);
+$listSt->bindValue(':off', $offset, PDO::PARAM_INT);
+$listSt->execute();
 $lecturers = $listSt->fetchAll();
 
 $depts = $pdo->query('SELECT department_id, department_code, department_name FROM Department ORDER BY department_code')->fetchAll();

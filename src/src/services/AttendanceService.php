@@ -209,7 +209,7 @@ class AttendanceService {
              WHERE e.section_id = :sec
                AND e.status IN ('Enrolled','Completed')
              GROUP BY e.enrollment_id, e.student_id, e.status, s.full_name, s.class_code
-             ORDER BY s.student_id ASC"
+             ORDER BY e.student_id ASC"
         );
         $q->execute([':sec' => $sectionId]);
 
@@ -320,7 +320,7 @@ class AttendanceService {
                   AND TIMESTAMP(ats.session_date, ats.start_time) <= NOW()
              WHERE e.status IN ('Enrolled','Completed')
              GROUP BY e.section_id, e.enrollment_id, e.student_id, e.status, s.full_name, s.class_code
-             ORDER BY s.student_id ASC"
+             ORDER BY e.student_id ASC"
         );
         $stQ->execute([':sem' => $semesterId]);
 

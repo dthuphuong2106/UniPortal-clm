@@ -76,12 +76,12 @@ class LecturerModel {
              WHERE e.section_id = :sid
                AND e.status IN (\'Enrolled\',\'Completed\')';
         if ($search !== '') {
-            $sql .= ' AND (s.student_id LIKE :q OR s.full_name LIKE :q)';
+            $sql .= ' AND (s.student_id LIKE :q1 OR s.full_name LIKE :q2)';
         }
         $sql .= ' ORDER BY s.student_id ASC';
         $stmt = $pdo->prepare($sql);
         $params = [':sid' => $section_id, ':sid2' => $section_id];
-        if ($search !== '') $params[':q'] = '%'.$search.'%';
+        if ($search !== '') $params[':q1'] = $params[':q2'] = '%'.$search.'%';
         $stmt->execute($params);
         return $stmt->fetchAll();
     }

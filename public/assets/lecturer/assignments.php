@@ -178,7 +178,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 null, json_encode(['title' => $title, 'section_id' => $sectionId, 'status' => $status, 'allow_resubmission' => (int)$allowResubmission])
             );
             $pdo->commit();
-            NotificationService::sendPendingMail();   // e-mail the students only after the assignment is really saved
+            $delivery = NotificationService::sendPendingMail();   // e-mail the students only after the assignment is really saved
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             NotificationService::discardPendingMail();
@@ -189,6 +189,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($flash === '') {
             $flash = $creating ? 'success:Đã tạo bài tập "' . $title . '".' : 'success:Đã cập nhật bài tập.';
+            if ($delivery['failed'] > 0) {
+                $flash .= ' Có ' . $delivery['failed'] . ' email chưa gửi được. Kiểm tra cấu hình gửi thư.';
+            }
             if ($creating) {
                 $_SESSION['_flash'] = $flash;
                 header('Location: assignment_detail.php?id=' . $asgId);
@@ -266,7 +269,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         json_encode(['status' => $asgRow['status']]), json_encode(['status' => $newStatus])
                     );
                     $pdo->commit();
-                    NotificationService::sendPendingMail();
+                    $delivery = NotificationService::sendPendingMail();
                 } catch (Throwable $e) {
                     if ($pdo->inTransaction()) $pdo->rollBack();
                     NotificationService::discardPendingMail();
@@ -276,6 +279,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($flash === '') {
                     $labels = ['Draft'=>'nháp','Published'=>'công bố','Closed'=>'đóng'];
                     $flash = 'success:Đã chuyển bài tập "'.$asgRow['title'].'" sang trạng thái '.$labels[$newStatus].'.';
+                    if ($delivery['failed'] > 0) {
+                        $flash .= ' Có ' . $delivery['failed'] . ' email chưa gửi được. Kiểm tra cấu hình gửi thư.';
+                    }
                 }
             }
         }

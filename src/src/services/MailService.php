@@ -3,7 +3,7 @@
  * UniPortal – Mail Service
  *
  * Dependency-free e-mail sender (no composer): builds RFC 5322 multipart messages and
- * delivers them either over SMTP (STARTTLS / SSL, AUTH LOGIN) or into a local outbox
+ * delivers them via Brevo HTTPS, SMTP (STARTTLS / SSL, AUTH LOGIN) or into a local outbox
  * folder (driver "log") so the feature can be tried without any mail server.
  *
  * Settings come from the project's .env (see .env.example). Sending never throws:
@@ -52,7 +52,7 @@ class MailService {
         foreach ($jobs as $job) {
             $to = $cfg['test_recipient'] !== '' ? $cfg['test_recipient'] : trim((string)($job['to'] ?? ''));
             if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
-                $res['failed']++; $res['errors'][] = 'Email không hợp lệ: ' . ($to === '' ? '(trống)' : $to);
+                $res['failed']++; $res['errors'][] = 'Email không hợp lệ';
                 continue;
             }
             $valid[] = ['job' => ['to' => $to] + $job, 'to' => $to];
@@ -60,7 +60,8 @@ class MailService {
         if (!$valid) return $res;
 
         try {
-            if (($cfg['driver'] ?? 'log') === 'smtp') self::deliverSmtp($cfg, $valid, $res);
+            if (($cfg['driver'] ?? 'log') === 'brevo') self::deliverBrevo($cfg, $valid, $res);
+            elseif (($cfg['driver'] ?? 'log') === 'smtp') self::deliverSmtp($cfg, $valid, $res);
             else self::deliverLog($cfg, $valid, $res);
         } catch (Throwable $e) {
             $res['failed'] += max(0, count($jobs) - $res['sent'] - $res['failed']); // everything not yet delivered
@@ -111,6 +112,49 @@ class MailService {
             if (@file_put_contents($file, self::buildMessage($cfg, $v['job'])) === false) {
                 $res['failed']++; $res['errors'][] = 'Không ghi được ' . $file;
             } else $res['sent']++;
+        }
+    }
+
+    /** Send separate personalized messages in one HTTPS request per batch. */
+    private static function deliverBrevo(array $cfg, array $valid, array &$res): void {
+        $key = trim((string)getenv('BREVO_API_KEY'));
+        if ($key === '' || preg_match('/[\r\n]/', $key)
+            || !filter_var($cfg['from_address'], FILTER_VALIDATE_EMAIL)
+            || str_ends_with($cfg['from_address'], '.local')) {
+            throw new RuntimeException('Check BREVO_API_KEY and MAIL_FROM_ADDRESS');
+        }
+        foreach (array_chunk($valid, 100) as $batch) {
+            $versions = [];
+            foreach ($batch as $item) {
+                $job = $item['job'];
+                $versions[] = [
+                    'to' => [['email' => $item['to']]],
+                    'subject' => $job['subject'],
+                    'htmlContent' => $job['html'],
+                    'textContent' => $job['text'],
+                ];
+            }
+            $payload = [
+                'sender' => ['name' => $cfg['from_name'], 'email' => $cfg['from_address']],
+                'subject' => 'UniPortal',
+                'htmlContent' => '<p>UniPortal</p>',
+                'textContent' => 'UniPortal',
+                'messageVersions' => $versions,
+            ];
+            $ctx = stream_context_create(['http' => [
+                'method' => 'POST', 'timeout' => $cfg['timeout'],
+                'follow_location' => 0, 'ignore_errors' => true,
+                'header' => ['Content-Type: application/json', 'Accept: application/json', 'api-key: ' . $key],
+                'content' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE),
+            ]]);
+            $http_response_header = [];
+            $body = @file_get_contents('https://api.brevo.com/v3/smtp/email', false, $ctx);
+            $status = (int)(explode(' ', $http_response_header[0] ?? '')[1] ?? 0);
+            $reply = json_decode((string)$body, true);
+            if ($status !== 201 || empty($reply['messageIds']) && empty($reply['messageId'])) {
+                throw new RuntimeException('Brevo HTTP ' . $status . ' (check sender, key and quota)');
+            }
+            $res['sent'] += count($batch);
         }
     }
 

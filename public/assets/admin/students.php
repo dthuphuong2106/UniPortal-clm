@@ -237,9 +237,12 @@ $listSt = $pdo->prepare(
      ORDER BY s.student_id ASC
      LIMIT :lim OFFSET :off"
 );
-$params[':lim'] = $perPage;
-$params[':off'] = $offset;
-$listSt->execute($params);
+foreach ($params as $key => $value) {
+    $listSt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+}
+$listSt->bindValue(':lim', $perPage, PDO::PARAM_INT);
+$listSt->bindValue(':off', $offset, PDO::PARAM_INT);
+$listSt->execute();
 $students = $listSt->fetchAll();
 
 $depts = $pdo->query('SELECT department_id, department_code, department_name FROM Department ORDER BY department_code')->fetchAll();
